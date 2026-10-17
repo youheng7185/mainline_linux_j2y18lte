@@ -1,0 +1,10 @@
+/rootfs/
+/output/
+/build.log
+*.img
+*.ext4
+*.qcow2
+*.tar
+*.tar.md5
+*.raw
+__pycache__/

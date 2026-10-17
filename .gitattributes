@@ -1,0 +1,2 @@
+# Preserve the vendor configuration byte-for-byte, including its whitespace.
+firmware/** -whitespace

@@ -1,0 +1,87 @@
+#!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export HOME=/root
+export LANG=en_US.UTF-8
+
+# The kernel has already mounted the real root filesystem.
+mkdir -p /dev /proc /sys /run /tmp
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || :
+mount -t proc proc /proc 2>/dev/null || :
+mount -t sysfs sysfs /sys 2>/dev/null || :
+mount -o remount,rw / || exit 1
+chmod 1777 /tmp
+
+# Keep boot-time Wi-Fi setup under systemd, after udev and before NetworkManager.
+mountpoint -q /run || mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+mkdir -p /run/systemd/system/NetworkManager.service.d /run/NetworkManager/conf.d
+cat > /run/j2-wifi-setup <<'WIFI'
+#!/bin/sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+# Start WCNSS after the real rootfs (and its firmware) is available.
+n=0
+while [ "$n" -lt 30 ]; do
+    for remote in /sys/class/remoteproc/remoteproc*; do
+        [ -r "$remote/name" ] || continue
+        case "$(cat "$remote/name") $(cat "$remote/firmware" 2>/dev/null)" in
+            *wcnss*|*WCNSS*|*pronto*)
+                if [ "$(cat "$remote/state")" = offline ]; then
+                    echo start > "$remote/state" || exit 1
+                fi
+                break 2
+                ;;
+        esac
+    done
+    sleep 1
+    n=$((n + 1))
+done
+# Find the wireless interface without relying on its name.
+n=0
+while [ "$n" -lt 30 ]; do
+    for device in /sys/class/net/*; do
+        [ -d "$device/wireless" ] || continue
+        iface=${device##*/}
+        case "$(cat "$device/address")" in
+            00:00:00:00:00:00)
+                ip link set dev "$iface" down || exit 1
+                # Temporary locally administered MAC, tested on this phone.
+                ip link set dev "$iface" address 02:25:00:18:00:01 || exit 1
+                ;;
+        esac
+        exit 0
+    done
+    sleep 1
+    n=$((n + 1))
+done
+exit 1
+WIFI
+chmod 0755 /run/j2-wifi-setup
+cat > /run/systemd/system/j2-wifi.service <<'UNIT'
+[Unit]
+Description=Initialize J2 WCNSS and Wi-Fi MAC
+Wants=systemd-udev-trigger.service
+After=systemd-udev-trigger.service
+Before=NetworkManager.service
+[Service]
+Type=oneshot
+ExecStart=/run/j2-wifi-setup
+TimeoutStartSec=90
+RemainAfterExit=yes
+UNIT
+cat > /run/systemd/system/NetworkManager.service.d/10-j2-wifi.conf <<'UNIT'
+[Unit]
+Wants=j2-wifi.service
+After=j2-wifi.service
+UNIT
+cat > /run/NetworkManager/conf.d/10-j2-wifi.conf <<'CONF'
+[device]
+wifi.scan-rand-mac-address=no
+[connection]
+wifi.cloned-mac-address=preserve
+CONF
+
+# systemd starts udev, D-Bus, networking and LightDM.
+# LightDM starts XFCE as user; XFCE autostarts Onboard.
+unset XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+unset XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+unset WAYLAND_DISPLAY LIBSEAT_BACKEND WLR_RENDERER WLR_RENDERER_ALLOW_SOFTWARE
+exec /sbin/init
