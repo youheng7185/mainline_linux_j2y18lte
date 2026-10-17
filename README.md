@@ -15,7 +15,7 @@ established by these tests. The initial display uses simpledrm.
 | --- | --- | --- |
 | Phone kernel | [youheng7185/linux_j2y18lte](https://github.com/youheng7185/linux_j2y18lte/tree/msm89x7/7.1.3) | `arch/arm64/configs/msm8917_defconfig` |
 | U-Boot | [youheng7185/u-boot](https://github.com/youheng7185/u-boot) | `configs/msm8917_j2y18lte_defconfig` |
-| Samsung boot wrapper | [youheng7185/j2y18lte_baremetal](https://github.com/youheng7185/j2y18lte_baremetal) | `build3.sh`; wraps U-Boot for the Samsung boot image |
+| Samsung boot wrapper | [youheng7185/j2y18lte_baremetal](https://github.com/youheng7185/j2y18lte_baremetal/tree/bootloader) | `build3.sh`; wraps U-Boot for the Samsung boot image |
 | lk2nd upstream | [msm8916-mainline/lk2nd](https://github.com/msm8916-mainline/lk2nd) | Related bootloader source; not required by the SD layout below |
 
 Current SD boot path: Samsung bootloader → J2 boot wrapper → U-Boot → phone
