@@ -196,6 +196,85 @@ third AIF channel (`I2S RX3`) carries no data; selecting `RX3` gives silence.
 
 ---
 
+## 3.1 Headphone jack
+
+The J2 detects jack insertion on `tlmm` GPIO 61 (active-low: high = unplugged,
+low = plugged) and routes headphone audio through the PM8937 analog codec:
+
+```
+PDM_RX1 -> HPHL DAC -> HPHL -> HPHL PA -> HPH_L -> Headphone Jack (left)
+PDM_RX2 -> RDAC2 MUX -> HPHR DAC -> HPHR -> HPHR PA -> HPH_R -> Headphone Jack (right)
+```
+
+DTS changes (already in `4af54698d`):
+
+```dts
+&tlmm {
+	earjack_det_default: earjack-det-default-state {
+		pins = "gpio61";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&wcd_codec {
+	jack-gpios = <&tlmm 61 GPIO_ACTIVE_LOW>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&earjack_det_default>;
+};
+
+&sound {
+	audio-routing =
+		"Speaker", "SPK_OUT",
+		"Headphone Jack", "HPH_L",
+		"Headphone Jack", "HPH_R",
+		/* ... */
+};
+```
+
+Manual headphone routing (speaker muted for the test):
+
+```sh
+amixer -c 0 sset 'RX1 MIX1 INP1' RX1
+amixer -c 0 sset 'RX2 MIX1 INP1' RX2
+amixer -c 0 sset 'RDAC2 MUX' RX2      # right channel from PDM_RX2
+amixer -c 0 sset 'HPHL' Switch
+amixer -c 0 sset 'HPHR' Switch
+amixer -c 0 sset 'Speaker' off
+```
+
+### Is speaker/headphone switching automatic?
+
+Not by itself. The kernel only **reports** the jack state; it does not re-route
+audio. With the new DTB the `Headphone Jack` ALSA card control and the
+`samsung-j2y18lte Headset Jack` input device (`/dev/input/event5`) change on
+insert/remove, and the `Headphone Jack` DAPM widget is powered by jack
+insertion. The speaker path stays enabled, so both outputs can play at once.
+
+PulseAudio (installed on the rootfs) exposes the card as
+`output:stereo-fallback` with `analog-output-speaker` and
+`analog-output-headphones` ports. Once the DTB reports the jack, the headphone
+port becomes available and `module-switch-on-port-available` can switch to it;
+the stock `analog-output-headphones.conf` then mutes `Speaker`. However, the
+stock path does **not** know the codec-specific muxes (`HPHL`, `HPHR`,
+`RDAC2 MUX`, `RX1/RX2 MIX1 INP1`), so those must be set beforehand (boot
+service or a jack handler). There is no UCM profile for this card.
+
+To make it fully automatic, either:
+
+1. Pre-set the headphone muxes in the boot service and let PulseAudio switch
+   the speaker/headphone ports on jack events (requires the new DTB), or
+2. Run a small jack-event service that watches `/dev/input/event5` (or polls the
+   `Headphone Jack` card control) and toggles `Speaker` off/on plus the
+   headphone muxes on insert/remove.
+
+Current status: the running DTB still lacks `jack-gpios` (rebuild and flash
+`msm8917-samsung-j2y18lte.dtb`), and the boot service only sets the speaker
+path, so switching is not automatic yet.
+
+---
+
 ## 4. Install the service from a clean rootfs
 
 Create `/usr/local/sbin/adsp-audio-init.sh` (mode `0755`):
