@@ -19,3 +19,18 @@ Install the wcnss.* files directly in /lib/firmware/, not in a core/ subfolder.
 Install the WLAN files in /lib/firmware/wlan/prima/. Do not mix segment sets or
 substitute another phone's calibration files. No personal Wi-Fi credentials
 or calibration read back from the running phone are included.
+
+## Other firmware sets
+
+- `venus/venus.*` — Venus VPU firmware, from the BL tarball's
+  `NON-HLOS.bin` (FAT16) → `image/venus.{mdt,b00..b04}`. Install in
+  `/lib/firmware/`. See `venus/README.md`.
+- **Modem/ADSP/MBA do not come from the CP tarball.** The CP on hand is
+  `J250FDXU2ASG1`, but the AP/BL are `J250FDXS2ASH2`; a mismatched CP makes the
+  modem watchdog-reset every ~40 s. Use the phone's own `modem` partition
+  (`/dev/disk/by-partlabel/modem`) for `image/adsp.*`, `image/modem.*`,
+  `image/mba.mbn` and `apnhlos` for `image/venus.*` — symlink them into
+  `/lib/firmware/` (see `../remoteproc.md` §3). Venus is also available from
+  the BL `NON-HLOS.bin`, which matches `apnhlos`.
+
+See `../remoteproc.md` for the modem/BAM-DMUX/memshare/Venus bring-up.
